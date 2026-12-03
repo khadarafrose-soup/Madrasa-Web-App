@@ -1,0 +1,16 @@
+# Secrets — kabhi GitHub pe push mat karo
+.env
+
+# Database (live data)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+.deps/
+
+# Backups
+backups/

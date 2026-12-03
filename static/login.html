@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<title>Login — Deeniyat Madarasa System</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #f5f7fa; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; }
+.box { background: #fff; padding: 32px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); width: 100%; max-width: 340px; }
+h2 { margin: 0 0 4px; color: #0f766e; font-size: 1.2rem; }
+.sub { color: #64748b; font-size: .85rem; margin-bottom: 20px; }
+input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; margin-bottom: 12px; font-size: 1rem; }
+button { width: 100%; background: #0f766e; color: #fff; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-size: 1rem; }
+button:hover { background: #0d5f58; }
+.err { color: #dc2626; font-size: .85rem; margin-bottom: 10px; }
+.ok { color: #16a34a; font-size: .85rem; margin-bottom: 10px; }
+.link { text-align: center; margin-top: 16px; font-size: .9rem; }
+.link a { color: #0f766e; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h2 data-i18n="app_name">Deeniyat Madarasa System</h2>
+  <div class="sub" data-i18n="tagline">Madrasa Management System</div>
+  <form method="post" action="/login">
+    <input type="text" name="username" placeholder="Username" data-i18n-placeholder="username" required autofocus>
+    <input type="password" name="password" placeholder="Password" data-i18n-placeholder="password" required>
+    <button type="submit" data-i18n="login">Login</button>
+  </form>
+  <div class="link"><span data-i18n="new_madrasa">Naya madrasa?</span> <a href="/register" data-i18n="register_link">Register karein</a></div>
+  <div class="link"><a href="/" data-i18n="home">Home</a></div>
+</div>
+<script src="/static/i18n.js"></script>
+<script>
+const params = new URLSearchParams(window.location.search);
+const err = params.get('error');
+const registered = params.get('registered');
+const box = document.querySelector('.box');
+if (err === '1') box.insertAdjacentHTML('beforeend', '<div class="err">' + t('err_invalid') + '</div>');
+if (err === 'pending') box.insertAdjacentHTML('beforeend', '<div class="err">' + t('err_pending_full') + '</div>');
+if (err === 'rejected') box.insertAdjacentHTML('beforeend', '<div class="err">' + t('err_rejected_full') + '</div>');
+if (err === 'notapproved') box.insertAdjacentHTML('beforeend', '<div class="err">' + t('err_notapproved_full') + '</div>');
+if (err === 'locked') box.insertAdjacentHTML('beforeend', '<div class="err">' + t('err_locked') + '</div>');
+if (registered === '1') box.insertAdjacentHTML('beforeend', '<div class="ok">' + t('ok_registered_full') + '</div>');
+initI18n();
+</script>
+</body>
+</html>

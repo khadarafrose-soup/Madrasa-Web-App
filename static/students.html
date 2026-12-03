@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<title>Students — {{MADRASA_NAME}}</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fa; color: #1a1a1a; }
+header { background: #0f766e; color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; }
+header h1 { margin: 0; font-size: 1.2rem; }
+header a { color: #fff; text-decoration: none; }
+.container { max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+form { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); margin-bottom: 20px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+input, select { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; width: 100%; box-sizing: border-box; }
+button { background: #0f766e; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; }
+.search { margin-bottom: 16px; }
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: .9rem; }
+th { background: #f1f5f9; }
+.actions button { margin-right: 4px; padding: 6px 10px; font-size: .8rem; }
+.btn-del { background: #dc2626; }
+.btn-edit { background: #2563eb; }
+.btn-toggle { background: #d97706; }
+.btn-share { background: #25d366; }
+.btn-profile { background: #7c3aed; }
+.btn-export { background: #0f766e; }
+.search { display: flex; gap: 8px; flex-wrap: wrap; }
+.search input { flex: 1; min-width: 180px; }
+.search select { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+.modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50; overflow-y: auto; padding: 20px; }
+.modal.open { display: flex; align-items: flex-start; justify-content: center; }
+.modal-box { background: #fff; border-radius: 12px; max-width: 640px; width: 100%; padding: 24px; }
+.modal-box h3 { margin: 0 0 12px; color: #0f766e; }
+.modal-box .close { float: right; background: #e2e8f0; color: #1a1a1a; padding: 6px 12px; }
+.modal-box table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.modal-box th, .modal-box td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-size: .85rem; text-align: left; }
+.modal-box th { background: #f1f5f9; }
+.modal-box .sec { margin-top: 18px; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap table { min-width: 720px; }
+@media (max-width: 640px) {
+  header { padding: 12px 16px; }
+  header h1 { font-size: 1.05rem; }
+  .container { margin: 12px auto; padding: 0 12px; }
+  button { min-height: 44px; }
+  .actions button { min-height: 40px; padding: 8px 12px; }
+  th, td { padding: 8px 10px; font-size: .82rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><span data-i18n="students_title_prefix">Student Records —</span> {{MADRASA_NAME}}</h1>
+  <div><a href="/" data-i18n="dashboard">← Dashboard</a> &nbsp; <a href="/logout" data-i18n="logout">Logout</a></div>
+</header>
+<div class="container">
+  <form id="addForm">
+    <h3 data-i18n="add_student">Add Student</h3>
+    <div class="form-grid">
+      <input name="name" placeholder="Student Name *" data-i18n-placeholder="student_name_ph" required>
+      <input name="father_name" placeholder="Father Name" data-i18n-placeholder="father_name_ph">
+      <input name="class_name" placeholder="Class (Nazra/Hifz/Alim)" data-i18n-placeholder="class_ph">
+      <input name="age" type="number" placeholder="Age" data-i18n-placeholder="age_ph">
+      <select name="gender"><option value="" data-i18n="gender_ph">Gender</option><option value="Male" data-i18n="male">Male</option><option value="Female" data-i18n="female">Female</option></select>
+      <input name="academic_year" placeholder="Academic Year (e.g. 2026-27)" data-i18n-placeholder="academic_year_ph">
+      <input name="phone" placeholder="Phone" data-i18n-placeholder="phone_ph">
+      <input name="address" placeholder="Address" data-i18n-placeholder="address_ph">
+    </div>
+    <button type="submit" data-i18n="add_student">Add Student</button>
+  </form>
+
+  <div class="search">
+    <input id="search" placeholder="Search by name / father / class..." data-i18n-placeholder="search_ph">
+    <select id="classFilter"><option value="" data-i18n="all_classes">All Classes</option></select>
+    <button class="btn-export" onclick="exportCSV()" data-i18n="export_csv">⬇ Export CSV</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th data-i18n="col_hash">#</th><th data-i18n="name">Name</th><th data-i18n="father">Father</th><th data-i18n="class">Class</th><th data-i18n="age">Age</th><th data-i18n="gender">Gender</th><th data-i18n="academic_year">Academic Year</th><th data-i18n="phone">Phone</th><th data-i18n="status">Status</th><th data-i18n="actions">Actions</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal" id="profileModal">
+  <div class="modal-box">
+    <button class="close" onclick="closeProfile()" data-i18n="close">Close</button>
+    <h3 id="profileTitle" data-i18n="student_profile">Student Profile</h3>
+    <div id="profileBody"></div>
+  </div>
+</div>
+<script src="/static/i18n.js"></script>
+<script>
+const tbody = document.getElementById('tbody');
+let students = [];
+let classFilter = '';
+
+async function load(q='') {
+  const r = await fetch('/api/students?q=' + encodeURIComponent(q));
+  students = await r.json();
+  populateClasses();
+  render();
+}
+
+function populateClasses() {
+  const sel = document.getElementById('classFilter');
+  const cur = sel.value;
+  const classes = [...new Set(students.map(s => s.class_name).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">' + t('all_classes') + '</option>' + classes.map(c => `<option value="${c}">${c}</option>`).join('');
+  sel.value = cur;
+}
+
+function render() {
+  tbody.innerHTML = '';
+  const list = classFilter ? students.filter(s => s.class_name === classFilter) : students;
+  list.forEach((s, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td>${s.name}</td>
+      <td>${s.father_name || ''}</td>
+      <td>${s.class_name || ''}</td>
+      <td>${s.age || ''}</td>
+      <td>${s.gender || ''}</td>
+      <td>${s.academic_year || ''}</td>
+      <td>${s.phone || ''}</td>
+      <td>${s.status}</td>
+      <td class="actions">
+        <button class="btn-profile" onclick="showProfile(${s.id})">${t('profile')}</button>
+        <button class="btn-share" onclick="shareStudent(${s.id})">${t('share')}</button>
+        <button class="btn-edit" onclick="editStudent(${s.id})">${t('edit')}</button>
+        <button class="btn-toggle" onclick="toggleStatus(${s.id})">${s.status==='active'?t('deactivate'):t('activate')}</button>
+        <button class="btn-del" onclick="delStudent(${s.id})">${t('delete')}</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+document.getElementById('addForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  await fetch('/api/students', { method: 'POST', body: fd });
+  e.target.reset();
+  load(document.getElementById('search').value);
+});
+
+document.getElementById('search').addEventListener('input', (e) => load(e.target.value));
+document.getElementById('classFilter').addEventListener('change', (e) => { classFilter = e.target.value; render(); });
+
+function exportCSV() {
+  const list = classFilter ? students.filter(s => s.class_name === classFilter) : students;
+  const head = [t('name'),t('father'),t('class'),t('age'),t('gender'),t('academic_year'),t('phone'),t('address'),t('status')];
+  const rows = list.map(s => [s.name, s.father_name||'', s.class_name||'', s.age||'', s.gender||'', s.academic_year||'', s.phone||'', s.address||'', s.status]);
+  const csv = [head, ...rows].map(r => r.map(c => '"' + String(c).replace(/"/g,'""') + '"').join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'students.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function showProfile(id) {
+  const r = await fetch('/api/students/' + id + '/profile');
+  const d = await r.json();
+  if (!d.ok) { alert(t('student_not_found')); return; }
+  const s = d.student;
+  document.getElementById('profileTitle').textContent = s.name + ' — ' + t('student_profile');
+  let html = '<p><b>' + t('father') + ':</b> ' + (s.father_name||'-') + ' &nbsp; <b>' + t('class') + ':</b> ' + (s.class_name||'-') + ' &nbsp; <b>' + t('age') + ':</b> ' + (s.age||'-') + ' &nbsp; <b>' + t('gender') + ':</b> ' + (s.gender||'-') + '</p>';
+  html += '<p><b>' + t('phone') + ':</b> ' + (s.phone||'-') + ' &nbsp; <b>' + t('academic_year') + ':</b> ' + (s.academic_year||'-') + ' &nbsp; <b>' + t('status') + ':</b> ' + s.status + '</p>';
+  html += '<p><b>' + t('address') + ':</b> ' + (s.address||'-') + '</p>';
+  html += '<div class="sec"><h4>' + t('attendance_history') + '</h4>';
+  if (d.attendance.length) {
+    html += '<table><tr><th>' + t('date') + '</th><th>' + t('status') + '</th></tr>' + d.attendance.map(a => '<tr><td>' + a.date + '</td><td>' + a.status + '</td></tr>').join('') + '</table>';
+  } else { html += '<p>' + t('no_attendance') + '</p>'; }
+  html += '</div>';
+  html += '<div class="sec"><h4>' + t('fee_history') + '</h4>';
+  if (d.fees.length) {
+    html += '<table><tr><th>' + t('month') + '</th><th>' + t('actual') + '</th><th>' + t('paid') + '</th><th>' + t('balance') + '</th><th>' + t('remarks') + '</th></tr>' + d.fees.map(f => {
+      const bal = Math.max((f.actual_amount||0) - (f.paid_amount||0), 0);
+      return '<tr><td>' + f.month + '</td><td>₹' + (f.actual_amount||0) + '</td><td>₹' + (f.paid_amount||0) + '</td><td>₹' + bal + '</td><td>' + (f.remarks||'') + '</td></tr>';
+    }).join('') + '</table>';
+  } else { html += '<p>' + t('no_fees') + '</p>'; }
+  html += '</div>';
+  document.getElementById('profileBody').innerHTML = html;
+  document.getElementById('profileModal').classList.add('open');
+}
+
+function closeProfile() { document.getElementById('profileModal').classList.remove('open'); }
+document.getElementById('profileModal').addEventListener('click', (e) => { if (e.target.id === 'profileModal') closeProfile(); });
+
+async function delStudent(id) {
+  if (!confirm(t('delete_confirm'))) return;
+  await fetch('/api/students/' + id + '/delete', { method: 'POST' });
+  load(document.getElementById('search').value);
+}
+
+function editStudent(id) {
+  const s = students.find(x => x.id === id);
+  if (!s) return;
+  const name = prompt(t('prompt_name'), s.name);
+  if (name === null) return;
+  const father = prompt(t('prompt_father'), s.father_name || '');
+  const cls = prompt(t('prompt_class'), s.class_name || '');
+  const age = prompt(t('prompt_age'), s.age || '');
+  const gender = prompt(t('prompt_gender'), s.gender || '');
+  const ay = prompt(t('prompt_ay'), s.academic_year || '');
+  const phone = prompt(t('prompt_phone'), s.phone || '');
+  const address = prompt(t('prompt_address'), s.address || '');
+  const fd = new FormData();
+  fd.append('name', name);
+  fd.append('father_name', father);
+  fd.append('class_name', cls);
+  fd.append('age', age);
+  fd.append('gender', gender);
+  fd.append('academic_year', ay);
+  fd.append('phone', phone);
+  fd.append('address', address);
+  fd.append('status', s.status);
+  fetch('/api/students/' + id + '/edit', { method: 'POST', body: fd }).then(() => load(document.getElementById('search').value));
+}
+
+function shareStudent(id) {
+  const s = students.find(x => x.id === id);
+  if (!s) return;
+  const lines = [
+    t('share_student_title'),
+    t('name') + ': ' + s.name,
+    t('father') + ': ' + (s.father_name || '-'),
+    t('class') + ': ' + (s.class_name || '-'),
+    t('age') + ': ' + (s.age || '-'),
+    t('gender') + ': ' + (s.gender || '-'),
+    t('academic_year') + ': ' + (s.academic_year || '-'),
+    t('phone') + ': ' + (s.phone || '-'),
+    t('address') + ': ' + (s.address || '-'),
+    t('status') + ': ' + s.status
+  ];
+  const msg = encodeURIComponent(lines.join('\n'));
+  window.open('https://wa.me/?text=' + msg, '_blank');
+}
+
+function toggleStatus(id) {
+  const s = students.find(x => x.id === id);
+  if (!s) return;
+  const newStatus = s.status === 'active' ? 'inactive' : 'active';
+  const fd = new FormData();
+  fd.append('name', s.name);
+  fd.append('father_name', s.father_name || '');
+  fd.append('class_name', s.class_name || '');
+  fd.append('age', s.age || '');
+  fd.append('gender', s.gender || '');
+  fd.append('academic_year', s.academic_year || '');
+  fd.append('phone', s.phone || '');
+  fd.append('address', s.address || '');
+  fd.append('status', newStatus);
+  fetch('/api/students/' + id + '/edit', { method: 'POST', body: fd }).then(() => load(document.getElementById('search').value));
+}
+
+load();
+initI18n();
+</script>
+</body>
+</html>

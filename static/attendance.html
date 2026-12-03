@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<title>Attendance — {{MADRASA_NAME}}</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fa; color: #1a1a1a; }
+header { background: #0f766e; color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; }
+header h1 { margin: 0; font-size: 1.2rem; }
+header a { color: #fff; text-decoration: none; }
+.container { max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+.toolbar { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); margin-bottom: 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.toolbar input[type=date] { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+.toolbar select { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; }
+button { background: #0f766e; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; }
+button.ghost { background: #e2e8f0; color: #1a1a1a; }
+.summary { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.summary .pill { background: #fff; border-radius: 10px; padding: 10px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); font-size: .9rem; }
+.summary .pill b { font-size: 1.2rem; }
+.pill.present b { color: #16a34a; }
+.pill.absent b { color: #dc2626; }
+.pill.late b { color: #d97706; }
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: .9rem; }
+th { background: #f1f5f9; }
+.status-btns { display: flex; gap: 6px; }
+.status-btns button { padding: 6px 12px; font-size: .8rem; }
+.status-btns button.active { outline: 2px solid #0f766e; }
+.status-btns .p.active { background: #16a34a; }
+.status-btns .a.active { background: #dc2626; }
+.status-btns .l.active { background: #d97706; }
+.empty { text-align: center; padding: 30px; color: #64748b; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap table { min-width: 480px; }
+@media (max-width: 640px) {
+  header { padding: 12px 16px; }
+  header h1 { font-size: 1.05rem; }
+  .container { margin: 12px auto; padding: 0 12px; }
+  button { min-height: 44px; }
+  .status-btns button { min-height: 40px; padding: 8px 12px; }
+  th, td { padding: 8px 10px; font-size: .82rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><span data-i18n="attendance_title_prefix">Attendance —</span> {{MADRASA_NAME}}</h1>
+  <div><a href="/" data-i18n="dashboard">← Dashboard</a> &nbsp; <a href="/logout" data-i18n="logout">Logout</a></div>
+</header>
+<div class="container">
+  <div class="toolbar">
+    <label><span data-i18n="date_label">Date:</span> <input type="date" id="date"></label>
+    <label><span data-i18n="class">Class:</span> <select id="classFilter"><option value="" data-i18n="all_classes">All Classes</option></select></label>
+    <button onclick="load()" data-i18n="load">Load</button>
+    <button onclick="save()" data-i18n="save_attendance">Save Attendance</button>
+    <button onclick="shareAbsent()" style="background:#25d366" data-i18n="share_absent">Share Absent</button>
+    <button class="ghost" onclick="showMonthly()" data-i18n="monthly_report">Monthly Report</button>
+    <button class="ghost" onclick="exportCSV()" data-i18n="export_csv">⬇ Export CSV</button>
+    <span id="msg" style="color:#16a34a"></span>
+  </div>
+
+  <div id="holidayBanner" style="display:none; background:#fef3c7; color:#92400e; padding:12px 16px; border-radius:10px; margin-bottom:16px; font-weight:600;">🎉 <span data-i18n="sunday_holiday">Sunday Holiday — no attendance today</span></div>
+
+  <div class="summary">
+    <div class="pill present"><span data-i18n="present">Present</span> <b id="cP">0</b></div>
+    <div class="pill absent"><span data-i18n="absent">Absent</span> <b id="cA">0</b></div>
+    <div class="pill late"><span data-i18n="late">Late</span> <b id="cL">0</b></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th data-i18n="col_hash">#</th><th data-i18n="name">Name</th><th data-i18n="class">Class</th><th data-i18n="status">Status</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="empty" style="display:none" data-i18n="no_active_students">No active students found.</div>
+
+  <div id="monthlyView" style="display:none">
+    <div class="toolbar">
+      <label><span data-i18n="month_label">Month:</span> <input type="month" id="month"></label>
+      <label><span data-i18n="class">Class:</span> <select id="classFilterMonthly"><option value="" data-i18n="all_classes">All Classes</option></select></label>
+      <button onclick="loadMonthly()" data-i18n="load">Load</button>
+      <button class="ghost" onclick="showDaily()" data-i18n="daily_view">← Daily View</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th data-i18n="col_hash">#</th><th data-i18n="name">Name</th><th data-i18n="class">Class</th><th data-i18n="present">Present</th><th data-i18n="absent">Absent</th><th data-i18n="late">Late</th></tr></thead>
+        <tbody id="monthlyBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script src="/static/i18n.js"></script>
+<script>
+const tbody = document.getElementById('tbody');
+let roster = [];
+let dateInput = document.getElementById('date');
+
+function today() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+dateInput.value = today();
+
+const classFilter = document.getElementById('classFilter');
+const classFilterMonthly = document.getElementById('classFilterMonthly');
+
+async function populateClasses() {
+  const r = await fetch('/api/classes');
+  const classes = await r.json();
+  [classFilter, classFilterMonthly].forEach(sel => {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">' + t('all_classes') + '</option>';
+    classes.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c;
+      o.textContent = c;
+      sel.appendChild(o);
+    });
+    sel.value = cur;
+  });
+}
+
+function syncClassFilters(src) {
+  const other = src === classFilter ? classFilterMonthly : classFilter;
+  other.value = src.value;
+}
+classFilter.onchange = () => { syncClassFilters(classFilter); load(); };
+classFilterMonthly.onchange = () => { syncClassFilters(classFilterMonthly); loadMonthly(); };
+
+async function load() {
+  const date = dateInput.value;
+  const cls = classFilter.value;
+  const r = await fetch('/api/attendance?date=' + encodeURIComponent(date) + '&class_name=' + encodeURIComponent(cls));
+  const d = await r.json();
+  roster = d.students;
+  const holiday = d.holiday === true;
+  document.getElementById('holidayBanner').style.display = holiday ? 'block' : 'none';
+  document.querySelector('button[onclick="save()"]').disabled = holiday;
+  render();
+}
+
+function render() {
+  tbody.innerHTML = '';
+  updateSummary();
+  const empty = document.getElementById('empty');
+  if (!roster.length) { empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  roster.forEach((s, i) => {
+    const tr = document.createElement('tr');
+    const statusCell = s.status === 'holiday'
+      ? '<td class="status-btns"><span style="color:#92400e;font-weight:600">' + t('holiday') + '</span></td>'
+      : `<td class="status-btns">
+        <button class="p ${s.status==='present'?'active':''}" onclick="setStatus(${s.id},'present',this)">${t('present_btn')}</button>
+        <button class="a ${s.status==='absent'?'active':''}" onclick="setStatus(${s.id},'absent',this)">${t('absent_btn')}</button>
+        <button class="l ${s.status==='late'?'active':''}" onclick="setStatus(${s.id},'late',this)">${t('late_btn')}</button>
+      </td>`;
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td>${s.name}</td>
+      <td>${s.class_name || ''}</td>
+      ${statusCell}`;
+    tbody.appendChild(tr);
+  });
+}
+
+function setStatus(id, status, btn) {
+  const s = roster.find(x => x.id === id);
+  if (s) s.status = status;
+  const row = btn.closest('tr');
+  row.querySelectorAll('.status-btns button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  updateSummary();
+}
+
+async function save() {
+  const date = dateInput.value;
+  // sirf marked students bhejo — unmarked/holiday ko ignore karo
+  const payload = roster.filter(s => s.status !== 'unmarked' && s.status !== 'holiday').map(s => ({ student_id: s.id, status: s.status }));
+  const fd = new FormData();
+  fd.append('date', date);
+  fd.append('payload', JSON.stringify(payload));
+  const r = await fetch('/api/attendance/mark', { method: 'POST', body: fd });
+  const d = await r.json();
+  document.getElementById('msg').textContent = t('saved_records').replace('{n}', d.count);
+  setTimeout(() => document.getElementById('msg').textContent = '', 3000);
+  await load();  // display hamesha server state se fresh
+}
+
+function shareAbsent() {
+  const date = dateInput.value;
+  const absent = roster.filter(s => s.status === 'absent');
+  if (!absent.length) { alert(t('no_absent')); return; }
+  const lines = [t('absent_students').replace('{date}', date), ''];
+  absent.forEach((s, i) => lines.push((i+1) + '. ' + s.name + (s.class_name ? ' (' + s.class_name + ')' : '')));
+  const msg = encodeURIComponent(lines.join('\n'));
+  window.open('https://wa.me/?text=' + msg, '_blank');
+}
+
+function updateSummary() {
+  let p = 0, a = 0, l = 0;
+  roster.forEach(s => {
+    if (s.status === 'present') p++;
+    else if (s.status === 'absent') a++;
+    else if (s.status === 'late') l++;
+  });
+  document.getElementById('cP').textContent = p;
+  document.getElementById('cA').textContent = a;
+  document.getElementById('cL').textContent = l;
+}
+
+let monthlyData = [];
+function showMonthly() {
+  document.getElementById('monthlyView').style.display = 'block';
+  document.querySelector('.summary').style.display = 'none';
+  document.querySelector('.table-wrap').style.display = 'none';
+  document.getElementById('empty').style.display = 'none';
+  const m = document.getElementById('month');
+  if (!m.value) m.value = today().slice(0, 7);
+  loadMonthly();
+}
+function showDaily() {
+  document.getElementById('monthlyView').style.display = 'none';
+  document.querySelector('.summary').style.display = 'flex';
+  document.querySelector('.table-wrap').style.display = 'block';
+  load();
+}
+async function loadMonthly() {
+  const month = document.getElementById('month').value;
+  const cls = classFilterMonthly.value;
+  const r = await fetch('/api/attendance/monthly?month=' + encodeURIComponent(month) + '&class_name=' + encodeURIComponent(cls));
+  const d = await r.json();
+  monthlyData = d.students;
+  const body = document.getElementById('monthlyBody');
+  body.innerHTML = '';
+  monthlyData.forEach((s, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${i+1}</td><td>${s.name}</td><td>${s.class_name || ''}</td><td>${s.present}</td><td>${s.absent}</td><td>${s.late}</td>`;
+    body.appendChild(tr);
+  });
+}
+
+function exportCSV() {
+  const monthly = document.getElementById('monthlyView').style.display !== 'none';
+  let head, rows;
+  if (monthly) {
+    head = [t('name'),t('class'),t('present'),t('absent'),t('late')];
+    rows = monthlyData.map(s => [s.name, s.class_name||'', s.present, s.absent, s.late]);
+  } else {
+    head = [t('name'),t('class'),t('status')];
+    rows = roster.map(s => [s.name, s.class_name||'', s.status]);
+  }
+  const csv = [head, ...rows].map(r => r.map(c => '"' + String(c).replace(/"/g,'""') + '"').join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = monthly ? 'attendance-monthly.csv' : 'attendance.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+populateClasses();
+load();
+initI18n();
+</script>
+</body>
+</html>

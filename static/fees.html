@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<title>Fee Collection — {{MADRASA_NAME}}</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fa; color: #1a1a1a; }
+header { background: #0f766e; color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; }
+header h1 { margin: 0; font-size: 1.2rem; }
+header a { color: #fff; text-decoration: none; }
+.container { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+.toolbar { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); margin-bottom: 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.toolbar input[type=month] { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+button { background: #0f766e; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; }
+button.ghost { background: #e2e8f0; color: #1a1a1a; }
+.summary { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.summary .pill { background: #fff; border-radius: 10px; padding: 10px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); font-size: .9rem; }
+.summary .pill b { font-size: 1.2rem; }
+.pill.actual b { color: #2563eb; }
+.pill.paid b { color: #16a34a; }
+.pill.balance b { color: #dc2626; }
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: .9rem; }
+th { background: #f1f5f9; }
+.badge { padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600; }
+.badge.paid { background: #dcfce7; color: #16a34a; }
+.badge.partial { background: #fef3c7; color: #d97706; }
+.badge.unpaid { background: #fee2e2; color: #dc2626; }
+.badge.unset { background: #e2e8f0; color: #64748b; }
+.actions button { margin-right: 4px; padding: 6px 10px; font-size: .8rem; }
+.btn-set { background: #2563eb; }
+.btn-pay { background: #16a34a; }
+.btn-rem { background: #7c3aed; }
+.btn-del { background: #dc2626; }
+.btn-receipt { background: #0891b2; }
+.remarks { color: #64748b; font-size: .8rem; max-width: 160px; }
+.empty { text-align: center; padding: 30px; color: #64748b; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap table { min-width: 720px; }
+@media (max-width: 640px) {
+  header { padding: 12px 16px; }
+  header h1 { font-size: 1.05rem; }
+  .container { margin: 12px auto; padding: 0 12px; }
+  button { min-height: 44px; }
+  .actions button { min-height: 40px; padding: 8px 12px; }
+  th, td { padding: 8px 10px; font-size: .82rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><span data-i18n="fees_title_prefix">Fee Collection —</span> {{MADRASA_NAME}}</h1>
+  <div><a href="/" data-i18n="dashboard">← Dashboard</a> &nbsp; <a href="/logout" data-i18n="logout">Logout</a></div>
+</header>
+<div class="container">
+  <div class="toolbar">
+    <label><span data-i18n="month_label">Month:</span> <input type="month" id="month"></label>
+    <button onclick="load()" data-i18n="load">Load</button>
+    <button onclick="sharePending()" style="background:#25d366" data-i18n="share_pending">Share Pending</button>
+    <button class="ghost" onclick="exportCSV()" data-i18n="export_csv">⬇ Export CSV</button>
+    <span id="msg" style="color:#16a34a"></span>
+  </div>
+
+  <div class="summary">
+    <div class="pill actual"><span data-i18n="total_actual">Total Actual</span> <b id="cActual">₹0</b></div>
+    <div class="pill paid"><span data-i18n="total_paid">Total Paid</span> <b id="cPaid">₹0</b></div>
+    <div class="pill balance"><span data-i18n="total_balance">Total Balance</span> <b id="cBalance">₹0</b></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th data-i18n="col_hash">#</th><th data-i18n="name">Name</th><th data-i18n="class">Class</th><th data-i18n="actual">Actual</th><th data-i18n="paid">Paid</th><th data-i18n="balance">Balance</th><th data-i18n="status">Status</th><th data-i18n="remarks">Remarks</th><th data-i18n="actions">Actions</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="empty" style="display:none" data-i18n="no_active_students">No active students found.</div>
+</div>
+<script src="/static/i18n.js"></script>
+<script>
+const tbody = document.getElementById('tbody');
+let roster = [];
+let monthInput = document.getElementById('month');
+
+function thisMonth() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+}
+monthInput.value = thisMonth();
+
+async function load() {
+  const month = monthInput.value;
+  const r = await fetch('/api/fees?month=' + encodeURIComponent(month));
+  const d = await r.json();
+  roster = d.students;
+  render();
+  loadSummary(month);
+}
+
+function render() {
+  tbody.innerHTML = '';
+  const empty = document.getElementById('empty');
+  if (!roster.length) { empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  roster.forEach((s, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td>${s.name}</td>
+      <td>${s.class_name || ''}</td>
+      <td>${s.actual_amount ? '₹' + s.actual_amount : '-'}</td>
+      <td>${s.paid_amount ? '₹' + s.paid_amount : '-'}</td>
+      <td>${s.balance ? '₹' + s.balance : '-'}</td>
+      <td><span class="badge ${s.status}">${s.status}</span></td>
+      <td class="remarks">${s.remarks || ''}</td>
+      <td class="actions">
+        <button class="btn-set" onclick="setFee(${s.id})">${t('set_fee')}</button>
+        <button class="btn-pay" onclick="payFee(${s.id})">${t('add_payment')}</button>
+        <button class="btn-receipt" onclick="printReceipt(${s.id})">${t('receipt')}</button>
+        <button class="btn-rem" onclick="editRemarks(${s.id})">${t('remarks')}</button>
+        <button class="ghost" onclick="history(${s.id})">${t('history_btn')}</button>
+        <button class="btn-del" onclick="removeFee(${s.id})">${t('remove')}</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function setFee(id) {
+  const s = roster.find(x => x.id === id);
+  if (!s) return;
+  const amount = prompt(t('fee_amount_prompt'), s.actual_amount || '500');
+  if (amount === null || amount === '') return;
+  const fd = new FormData();
+  fd.append('student_id', id);
+  fd.append('month', monthInput.value);
+  fd.append('actual_amount', amount);
+  await fetch('/api/fees/set', { method: 'POST', body: fd });
+  load();
+}
+
+async function payFee(id) {
+  const s = roster.find(x => x.id === id);
+  if (!s) return;
+  const amount = prompt(t('payment_amount_prompt'), '');
+  if (amount === null || amount === '') return;
+  const remarks = prompt(t('remarks_prompt'), '') || '';
+  const fd = new FormData();
+  fd.append('student_id', id);
+  fd.append('month', monthInput.value);
+  fd.append('amount', amount);
+  fd.append('remarks', remarks);
+  await fetch('/api/fees/pay', { method: 'POST', body: fd });
+  load();
+}
+
+async function editRemarks(id) {
+  const s = roster.find(x => x.id === id);
+  if (!s) return;
+  const remarks = prompt(t('remarks_prompt2'), s.remarks || '');
+  if (remarks === null) return;
+  const fd = new FormData();
+  fd.append('student_id', id);
+  fd.append('month', monthInput.value);
+  fd.append('remarks', remarks);
+  await fetch('/api/fees/remarks', { method: 'POST', body: fd });
+  load();
+}
+
+async function removeFee(id) {
+  if (!confirm(t('remove_fee_confirm'))) return;
+  const fd = new FormData();
+  fd.append('student_id', id);
+  fd.append('month', monthInput.value);
+  await fetch('/api/fees/delete', { method: 'POST', body: fd });
+  load();
+}
+
+async function history(id) {
+  const r = await fetch('/api/fees/history?student_id=' + id);
+  const h = await r.json();
+  if (!h.length) { alert(t('no_fee_records')); return; }
+  const lines = h.map(x => x.month + ': ' + t('actual') + ' ₹' + x.actual_amount + ', ' + t('paid') + ' ₹' + x.paid_amount + (x.remarks ? ' (' + x.remarks + ')' : '')).join('\n');
+  alert(t('fee_history_title') + '\n' + lines);
+}
+
+function sharePending() {
+  const month = monthInput.value;
+  const pending = roster.filter(s => s.status === 'unpaid' || s.status === 'partial');
+  if (!pending.length) { alert(t('no_pending')); return; }
+  const lines = [t('fee_pending').replace('{month}', month), ''];
+  pending.forEach((s, i) => lines.push((i+1) + '. ' + s.name + (s.class_name ? ' (' + s.class_name + ')' : '') + ' - ' + t('balance') + ' ₹' + (s.balance || 0)));
+  const msg = encodeURIComponent(lines.join('\n'));
+  window.open('https://wa.me/?text=' + msg, '_blank');
+}
+
+async function loadSummary(month) {
+  const r = await fetch('/api/fees/summary?month=' + encodeURIComponent(month));
+  const d = await r.json();
+  document.getElementById('cActual').textContent = '₹' + d.total_actual;
+  document.getElementById('cPaid').textContent = '₹' + d.total_paid;
+  document.getElementById('cBalance').textContent = '₹' + d.total_balance;
+}
+
+function exportCSV() {
+  const head = [t('name'),t('class'),t('actual'),t('paid'),t('balance'),t('status'),t('remarks')];
+  const rows = roster.map(s => [s.name, s.class_name||'', s.actual_amount||0, s.paid_amount||0, s.balance||0, s.status, s.remarks||'']);
+  const csv = [head, ...rows].map(r => r.map(c => '"' + String(c).replace(/"/g,'""') + '"').join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'fees-' + monthInput.value + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function printReceipt(id) {
+  const s = roster.find(x => x.id === id);
+  if (!s) return;
+  const month = monthInput.value;
+  const w = window.open('', '_blank', 'width=420,height=600');
+  if (!w) { alert(t('popup_blocked')); return; }
+  w.document.write(`
+    <html><head><title>${t('fee_receipt')}</title>
+    <style>
+      body { font-family: system-ui, sans-serif; padding: 24px; color: #1a1a1a; }
+      .head { text-align: center; border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 16px; }
+      .head h2 { margin: 0; color: #0f766e; }
+      .head p { margin: 4px 0 0; color: #64748b; font-size: .85rem; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+      td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; font-size: .9rem; }
+      td:first-child { color: #64748b; }
+      .total { font-size: 1.1rem; font-weight: 700; color: #0f766e; }
+      .foot { text-align: center; margin-top: 24px; color: #64748b; font-size: .8rem; }
+      @media print { body { padding: 0; } }
+    </style></head><body>
+    <div class="head"><h2>${t('app_name')}</h2><p>${t('fee_receipt')} — ${month}</p></div>
+    <table>
+      <tr><td>${t('student_label')}</td><td>${s.name}</td></tr>
+      <tr><td>${t('class')}</td><td>${s.class_name || '-'}</td></tr>
+      <tr><td>${t('total_fee_label')}</td><td>₹${s.actual_amount || 0}</td></tr>
+      <tr><td>${t('paid')}</td><td>₹${s.paid_amount || 0}</td></tr>
+      <tr><td>${t('balance')}</td><td>₹${s.balance || 0}</td></tr>
+      <tr><td>${t('status')}</td><td>${s.status}</td></tr>
+      <tr><td>${t('remarks')}</td><td>${s.remarks || '-'}</td></tr>
+      <tr><td>${t('date')}</td><td>${new Date().toLocaleDateString()}</td></tr>
+    </table>
+    <div class="total">${t('balance_due_label')} ₹${s.balance || 0}</div>
+    <div class="foot">${t('created_by')}</div>
+    <script>window.onload = function(){ window.print(); }<\/script>
+    </body></html>`);
+  w.document.close();
+}
+
+load();
+initI18n();
+</script>
+</body>
+</html>
