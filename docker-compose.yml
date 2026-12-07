@@ -1,0 +1,31 @@
+# ============================================================
+# Deeniyat Madarasa Management System — Docker Compose
+# ============================================================
+# Quick start:
+#   cp .env.example .env   (phir .env me apne values bharo)
+#   docker compose up -d --build
+#
+# Access: http://127.0.0.1:8001  (browser me)
+#   - Landing page:  /
+#   - Madrasa login: /login
+#   - Register:      /register
+#   - Master admin:  /admin
+#
+# NOTE: Port 8001 host pe bind hota hai. Agar dusre device se
+# access karna ho (LAN), to BIND_HOST ko 0.0.0.0 kar do.
+# ============================================================
+
+services:
+  madrasa-app:
+    build: .
+    image: madrasa-app:latest
+    container_name: madrasa-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Live data (SQLite DB) host pe persist hota hai
+      - ./data:/app/data
+    ports:
+      # "${BIND_HOST:-127.0.0.1}:${APP_PORT:-8001}:8000"
+      - "${BIND_HOST:-127.0.0.1}:${APP_PORT:-8001}:8000"
