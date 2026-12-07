@@ -153,4 +153,4 @@ madrasa-app/
 
 ## License
 
-Free to use for all, modify, and self-host. Kisi bhi madarasa ke liye.
+Free to use, modify, and self-host. Kisi bhi madarasa ke liye.
